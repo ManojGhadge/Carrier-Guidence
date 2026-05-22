@@ -15,6 +15,10 @@ class MarketTrend(db.Model):
     top_skills_required = db.Column(ARRAY(TEXT), default=list, server_default="{}")
     industry = db.Column(db.String(100), nullable=True)
     is_trending = db.Column(db.Boolean, default=False)
+    
+    # Hybrid ML fields
+    required_skills = db.Column(ARRAY(TEXT), nullable=True)  # Canonical skill list for ML matching
+    slug = db.Column(db.String(100), unique=True, nullable=True)  # URL-safe identifier
 
     def to_dict(self) -> dict:
         return {

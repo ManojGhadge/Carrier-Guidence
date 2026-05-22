@@ -16,6 +16,13 @@ class CareerRecommendation(db.Model):
     potential_colleges = db.Column(ARRAY(TEXT), default=list, server_default="{}")
     roadmap_steps = db.Column(ARRAY(TEXT), default=list, server_default="{}")
     ai_model_used = db.Column(db.String(100), nullable=True)
+    
+    # Hybrid recommendation scores
+    content_score = db.Column(db.Float, nullable=True)  # TF-IDF engine score (0.0-1.0)
+    cf_score = db.Column(db.Float, nullable=True)       # Collaborative filtering score (0.0-1.0)
+    final_score = db.Column(db.Float, nullable=True)    # Blended final score (0.0-1.0)
+    career_role_id = db.Column(db.String(100), nullable=True)  # Reference to market_trend.slug
+    
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     is_deleted = db.Column(db.Boolean, default=False, nullable=False)
 
@@ -30,6 +37,10 @@ class CareerRecommendation(db.Model):
             "potentialColleges": self.potential_colleges or [],
             "roadmapSteps": self.roadmap_steps or [],
             "aiModelUsed": self.ai_model_used,
+            "contentScore": self.content_score,
+            "cfScore": self.cf_score,
+            "finalScore": self.final_score,
+            "careerRoleId": self.career_role_id,
             "createdAt": self.created_at.isoformat() if self.created_at else None,
         }
 

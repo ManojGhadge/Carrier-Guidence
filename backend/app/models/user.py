@@ -27,6 +27,12 @@ class User(db.Model):
     # Stored as text here; actual vector type applied via migration
     skill_embedding = db.Column(db.Text, nullable=True)
 
+    # Hybrid recommendation system fields
+    experience_years = db.Column(db.Integer, default=0, nullable=False)
+    goals = db.Column(db.Text, nullable=True)
+    parsed_resume_json = db.Column(db.JSON, nullable=True)
+      # Stores: {skills, experience_years, education, goals, inferred_interests}
+
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(
         db.DateTime(timezone=True),

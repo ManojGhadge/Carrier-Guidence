@@ -4,11 +4,11 @@ import api from "./client";
 export const getCareerRecommendation = (data) => api.post("/career/recommend", data);
 export const listRecommendations = () => api.get("/career/recommendations");
 export const deleteRecommendation = (id) => api.delete(`/career/recommendations/${id}`);
+export const submitCareerFeedback = (data) => api.post("/career/feedback", data);
 
 // Resume
 export const analyzeResume = (formData) =>
   api.post("/resume/analyze", formData, { headers: { "Content-Type": "multipart/form-data" } });
-export const getResumePreviewUrl = (fileName) => `/api/resume/preview/${fileName}`;
 
 // Skill Gap
 export const getSkillGap = () => api.get("/skill-gap/");

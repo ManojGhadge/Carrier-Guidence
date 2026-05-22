@@ -50,4 +50,13 @@ def create_app(config_name: str = None) -> Flask:
     def health():
         return {"status": "ok", "env": env}
 
+    # Train SVD model once at app startup
+    with app.app_context():
+        try:
+            from .services.ml_hybrid_service import train_svd_model
+            train_svd_model()
+            print("[ML] SVD model trained successfully at startup")
+        except Exception as e:
+            print(f"[ML] SVD training skipped at startup: {e}")
+
     return app

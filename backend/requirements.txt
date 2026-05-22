@@ -9,6 +9,7 @@ pgvector==0.3.6
 httpx>=0.27.0
 spacy==3.8.2
 scikit-learn==1.5.2
+scikit-surprise==1.1.3
 pdfplumber==0.11.4
 reportlab==4.2.5
 bcrypt==4.2.0
@@ -21,3 +22,5 @@ flask-marshmallow==1.2.1
 marshmallow-sqlalchemy==1.1.0
 Pillow==11.0.0
 numpy==1.26.4
+pandas==2.0.0
+rapidfuzz==3.0.0

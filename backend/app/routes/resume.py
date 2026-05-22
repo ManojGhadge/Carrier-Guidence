@@ -1,16 +1,16 @@
 """
 Resume routes — /api/resume/*
-Mirrors C# ResumeController.
-Handles PDF upload, text extraction (pdfplumber), spaCy skill extraction,
-Groq analysis, and structured parsing.
+Hybrid resume parsing: pdfplumber + spaCy + Groq LLM.
+Handles PDF upload, text extraction, skill normalization, and user profile update.
 """
 import os
 import uuid
-from flask import Blueprint, request, send_file, current_app
+from flask import Blueprint, request, send_file, current_app, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from ..extensions import db
 from ..models.user import User
 from ..services import ai_service, nlp_service
+from ..services.ml_hybrid_service import parse_resume_with_hybrid
 from ..utils.auth import success, error
 
 resume_bp = Blueprint("resume", __name__)
@@ -27,7 +27,13 @@ def _allowed_file(filename: str) -> bool:
 def analyze_resume():
     """
     Multipart upload: field name = 'resume' (PDF).
-    Returns { analysis, parsed, fileName }.
+    NEW: Uses hybrid parser (pdfplumber + spaCy + Groq LLM).
+    
+    Returns: {
+        parsed_data: {skills, experience_years, education, goals, inferred_interests},
+        updated_profile: {skills, experience_years, goals},
+        message: "Resume parsed successfully"
+    }
     """
     if "resume" not in request.files:
         return error("No resume file provided", 400)
@@ -38,48 +44,61 @@ def analyze_resume():
     if not _allowed_file(file.filename):
         return error("Only PDF files are accepted", 400)
 
-    # Save file locally (or upload to S3 in production)
-    upload_dir = os.path.join(current_app.config["UPLOAD_FOLDER"], "resumes")
-    os.makedirs(upload_dir, exist_ok=True)
-
-    safe_name = f"{uuid.uuid4().hex}_{os.path.basename(file.filename)}"
-    file_path = os.path.join(upload_dir, safe_name)
-    file.save(file_path)
-
-    # Extract text
-    resume_text = nlp_service.extract_text_from_pdf(file_path)
-    if not resume_text.strip():
-        return error("Could not extract text from the PDF. Ensure it is a text-based PDF.", 422)
-
-    # Run spaCy local skill extraction + Groq analysis + Groq structured parse in parallel
-    # (Python threads for I/O-bound Groq calls)
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        analysis_future = executor.submit(ai_service.analyze_resume, resume_text)
-        parsed_future = executor.submit(ai_service.parse_resume_structured, resume_text)
-
-    analysis = analysis_future.result()
-    parsed = parsed_future.result()
-
-    # Merge spaCy-extracted skills with Groq-parsed skills
-    spacy_skills = nlp_service.extract_skills_with_spacy(resume_text)
-    all_skills = list({s.lower() for s in (parsed.get("skills", []) + spacy_skills)})
-    parsed["skills"] = all_skills
-
-    # Auto-update user profile skills
     user_id = get_jwt_identity()
     user = User.query.get(user_id)
-    if user and all_skills:
-        existing = {s.lower() for s in (user.skills or [])}
-        merged = list(user.skills or []) + [s for s in all_skills if s.lower() not in existing]
-        user.skills = merged
-        db.session.commit()
+    if not user or user.is_deleted:
+        return error("User not found", 404)
 
-    return success({
-        "analysis": analysis,
-        "parsed": parsed,
-        "fileName": safe_name,
-    })
+    # Read PDF bytes
+    pdf_bytes = file.read()
+    if not pdf_bytes:
+        return error("Empty file", 400)
+
+    # Parse with hybrid parser (pdfplumber + spaCy + Groq)
+    try:
+        parsed = parse_resume_with_hybrid(pdf_bytes=pdf_bytes, user_id=user_id)
+    except Exception as e:
+        return error(f"Resume parsing failed: {str(e)}", 422)
+
+    # Update user profile with parsed data
+    if parsed.get("skills"):
+        existing = set(s.lower() for s in (user.skills or []))
+        new_skills = set(parsed["skills"])
+        merged_skills = list(user.skills or []) + [s for s in new_skills if s.lower() not in existing]
+        user.skills = merged_skills
+    
+    if parsed.get("experience_years"):
+        user.experience_years = parsed["experience_years"]
+    
+    if parsed.get("goals"):
+        user.goals = parsed["goals"]
+    
+    if parsed.get("education") and not user.education:
+        user.education = parsed["education"]
+    
+    if parsed.get("inferred_interests"):
+        existing_interests = set(s.lower() for s in (user.interests or []))
+        new_interests = set(parsed["inferred_interests"])
+        merged_interests = list(user.interests or []) + [s for s in new_interests if s.lower() not in existing_interests]
+        user.interests = merged_interests
+
+    user.parsed_resume_json = parsed
+    db.session.commit()
+
+    return jsonify({
+        "success": True,
+        "data": {
+            "parsed_data": parsed,
+            "updated_profile": {
+                "skills": user.skills,
+                "experience_years": user.experience_years,
+                "goals": user.goals,
+                "education": user.education,
+                "interests": user.interests
+            }
+        },
+        "message": "Resume parsed successfully with hybrid ML pipeline"
+    }), 200
 
 
 @resume_bp.get("/preview/<filename>")
